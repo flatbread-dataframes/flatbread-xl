@@ -113,139 +113,118 @@ class ExcelTableWriter:
 
     def _process_number_formats(self) -> None:
         """Pre-process number formats into position-specific formats."""
-        # Skip if no formats provided
         if not self.number_formats:
             return
 
-        # Handle different specification types
-        if isinstance(self.number_formats, dict):
-            # Check if it has rows/columns keys
-            if 'rows' in self.number_formats or 'columns' in self.number_formats:
-                # Process rows
-                if 'rows' in self.number_formats:
-                    row_specs = self.number_formats['rows']
-                    if isinstance(row_specs, dict):
-                        row_patterns = list(row_specs.items())
-                    else:
-                        row_patterns = [row_specs] if not isinstance(row_specs, list) else row_specs
+        row_patterns, col_patterns = self._extract_format_patterns()
+        self._apply_row_formats(row_patterns)
+        self._apply_column_formats(col_patterns)
 
-                    # Apply to rows
-                    for i, row_idx in enumerate(self.df.index):
-                        match = PatternMatcher.find_match(row_idx, row_patterns)
-                        if match is not None:
-                            self.row_formats[i] = match
-
-                # Process columns
-                if 'columns' in self.number_formats:
-                    col_specs = self.number_formats['columns']
-                    if isinstance(col_specs, dict):
-                        column_patterns = list(col_specs.items())
-                    else:
-                        column_patterns = [col_specs] if not isinstance(col_specs, list) else col_specs
-
-                    # Apply to columns
-                    for j, col_name in enumerate(self.df.columns):
-                        match = PatternMatcher.find_match(col_name, column_patterns)
-                        if match is not None:
-                            self.column_formats[j] = match
-            else:
-                # Apply to both axes
-                patterns = list(self.number_formats.items())
-
-                # Apply to rows
-                for i, row_idx in enumerate(self.df.index):
-                    match = PatternMatcher.find_match(row_idx, patterns)
-                    if match is not None:
-                        self.row_formats[i] = match
-
-                # Apply to columns
-                for j, col_name in enumerate(self.df.columns):
-                    match = PatternMatcher.find_match(col_name, patterns)
-                    if match is not None:
-                        self.column_formats[j] = match
-        else:
-            # Not a dict - interpret as pattern with default format
+    def _extract_format_patterns(self) -> tuple[list, list]:
+        """Extract row and column pattern-value pairs from number format specs."""
+        if not isinstance(self.number_formats, dict):
             pattern = self.number_formats
-            patterns = [(pattern, self.default_number_format)]
+            pairs = [(pattern, self.default_number_format)]
+            return pairs, pairs
 
-            # Apply to rows
-            for i, row_idx in enumerate(self.df.index):
-                if PatternMatcher.is_match(row_idx, pattern):
-                    self.row_formats[i] = self.default_number_format
+        if 'rows' in self.number_formats or 'columns' in self.number_formats:
+            row_patterns = self._to_pattern_pairs(self.number_formats.get('rows'))
+            col_patterns = self._to_pattern_pairs(self.number_formats.get('columns'))
+            return row_patterns, col_patterns
 
-            # Apply to columns
-            for j, col_name in enumerate(self.df.columns):
-                if PatternMatcher.is_match(col_name, pattern):
-                    self.column_formats[j] = self.default_number_format
+        pairs = list(self.number_formats.items())
+        return pairs, pairs
+
+    def _to_pattern_pairs(self, specs) -> list:
+        """Normalize format specs into a list of (pattern, value) pairs."""
+        if specs is None:
+            return []
+        if isinstance(specs, dict):
+            return list(specs.items())
+        if isinstance(specs, list):
+            return specs
+        return [(specs, self.default_number_format)]
+
+    def _apply_row_formats(self, patterns: list) -> None:
+        for i, row_idx in enumerate(self.df.index):
+            match = PatternMatcher.find_match(row_idx, patterns)
+            if match is not None:
+                self.row_formats[i] = match
+
+    def _apply_column_formats(self, patterns: list) -> None:
+        for j, col_name in enumerate(self.df.columns):
+            match = PatternMatcher.find_match(col_name, patterns)
+            if match is not None:
+                self.column_formats[j] = match
 
     def _process_border_specs(self) -> None:
         """Pre-process border specifications into position-specific flags."""
-        # Skip if no border specs provided
         if not self.border_specs:
             return
 
-        # Handle different specification types
-        if isinstance(self.border_specs, dict):
-            # Check if it has rows/columns keys
-            if 'rows' in self.border_specs or 'columns' in self.border_specs:
-                # Process rows
-                if 'rows' in self.border_specs:
-                    row_specs = self.border_specs['rows']
-                    row_patterns = [row_specs] if not isinstance(row_specs, list) else row_specs
+        row_patterns, col_patterns = self._extract_border_patterns()
+        self._apply_row_borders(row_patterns)
+        self._apply_column_borders(col_patterns)
 
-                    # Apply to rows
-                    for i, row_idx in enumerate(self.df.index):
-                        for pattern in row_patterns:
-                            if PatternMatcher.is_match(row_idx, pattern):
-                                self.row_borders[i] = True
-                                break
+    def _extract_border_patterns(self) -> tuple[list, list]:
+        """Extract row and column patterns from border specs."""
+        if not isinstance(self.border_specs, dict):
+            patterns = [self.border_specs] if not isinstance(self.border_specs, list) else self.border_specs
+            return patterns, patterns
 
-                # Process columns
-                if 'columns' in self.border_specs:
-                    col_specs = self.border_specs['columns']
-                    column_patterns = [col_specs] if not isinstance(col_specs, list) else col_specs
+        if 'rows' in self.border_specs or 'columns' in self.border_specs:
+            row_specs = self.border_specs.get('rows', [])
+            col_specs = self.border_specs.get('columns', [])
+            row_patterns = [row_specs] if not isinstance(row_specs, list) else row_specs
+            col_patterns = [col_specs] if not isinstance(col_specs, list) else col_specs
+            return row_patterns, col_patterns
 
-                    # Apply to columns
-                    for j, col_name in enumerate(self.df.columns):
-                        for pattern in column_patterns:
-                            if PatternMatcher.is_match(col_name, pattern):
-                                self.column_borders[j] = True
-                                break
-            else:
-                # Apply to both axes - keys are the patterns
-                patterns = list(self.border_specs.keys())
+        patterns = list(self.border_specs.keys())
+        return patterns, patterns
 
-                # Apply to rows
-                for i, row_idx in enumerate(self.df.index):
-                    for pattern in patterns:
-                        if PatternMatcher.is_match(row_idx, pattern):
-                            self.row_borders[i] = True
-                            break
+    def _apply_row_borders(self, patterns: list) -> None:
+        for i, row_idx in enumerate(self.df.index):
+            for pattern in patterns:
+                if PatternMatcher.is_match(row_idx, pattern):
+                    self.row_borders[i] = True
+                    break
 
-                # Apply to columns
-                for j, col_name in enumerate(self.df.columns):
-                    for pattern in patterns:
-                        if PatternMatcher.is_match(col_name, pattern):
-                            self.column_borders[j] = True
-                            break
-        else:
-            # Not a dict - interpret as a pattern
-            pattern = self.border_specs
-            patterns = [pattern] if not isinstance(pattern, list) else pattern
+    def _apply_column_borders(self, patterns: list) -> None:
+        col_spans = spans.get_level_spans(self.df.columns)
+        for j, col_name in enumerate(self.df.columns):
+            for pattern in patterns:
+                level = PatternMatcher.matching_level(col_name, pattern)
+                if level is None:
+                    continue
+                if self._is_span_boundary(j, level, col_spans):
+                    self.column_borders[j] = True
+                    break
 
-            # Apply to rows
-            for i, row_idx in enumerate(self.df.index):
-                for p in patterns:
-                    if PatternMatcher.is_match(row_idx, p):
-                        self.row_borders[i] = True
-                        break
+    @staticmethod
+    def _is_span_boundary(
+        position: int,
+        level: int,
+        level_spans: list[list[dict[str, Any]]],
+    ) -> bool:
+        """Check if a position is the start of a span at the given level.
 
-            # Apply to columns
-            for j, col_name in enumerate(self.df.columns):
-                for p in patterns:
-                    if PatternMatcher.is_match(col_name, p):
-                        self.column_borders[j] = True
-                        break
+        Parameters
+        ----------
+        position : int
+            Column (or row) position to check.
+        level : int
+            The level at which to check for a span boundary.
+        level_spans : list[list[dict[str, Any]]]
+            Spans from ``spans.get_level_spans``.
+
+        Returns
+        -------
+        bool
+            True if a span starts at this position at the given level.
+        """
+        if level >= len(level_spans):
+            return True  # leaf level, every position is its own span
+        return any(s['start'] == position for s in level_spans[level])
 
     def write_all(self) -> None:
         """Write all DataFrame components to the worksheet."""

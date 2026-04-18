@@ -75,6 +75,39 @@ class PatternMatcher:
         return False
 
     @staticmethod
+    def matching_level(label: Any, pattern: PatternSpec) -> int | None:
+        """Return the level at which the pattern matches, or None.
+
+        Parameters
+        ----------
+        label : Any
+            The index or column label to check.
+        pattern : PatternSpec
+            Pattern to match against.
+
+        Returns
+        -------
+        int | None
+            The level index where the match occurs, or None if no match.
+            For non-tuple labels, returns 0 on match.
+        """
+        if isinstance(pattern, tuple) and isinstance(label, tuple) and label == pattern:
+            return 0
+
+        if not isinstance(pattern, tuple):
+            if label == pattern:
+                return 0 if not isinstance(label, tuple) else None
+            if isinstance(label, tuple):
+                for level, part in enumerate(label):
+                    if part == pattern:
+                        return level
+                    if isinstance(part, str) and isinstance(pattern, str):
+                        if part.startswith(pattern):
+                            return level
+
+        return None
+
+    @staticmethod
     def find_match(label: Any, patterns: list[tuple[PatternSpec, T]]) -> Optional[T]:
         """
         Find the first matching value for a label from a list of pattern-value pairs.
