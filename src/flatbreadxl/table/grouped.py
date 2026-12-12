@@ -3,7 +3,7 @@ from typing import Any
 import pandas as pd
 from openpyxl.worksheet.worksheet import Worksheet
 
-from flatbreadxl.table.writer import ExcelTableWriter
+from flatbreadxl.table.writer import ExcelTableWriter, level_formats
 from flatbreadxl.style import HorizontalAlignment, VerticalAlignment
 
 
@@ -72,14 +72,7 @@ def add_group_headers(
     if not isinstance(df.index, pd.MultiIndex):
         raise ValueError("DataFrame must have a MultiIndex for grouping")
 
-    group_levels = [group_levels] if isinstance(group_levels, int) else group_levels
-
-    # Sort levels to process hierarchically
-    group_levels = sorted(group_levels)
-
-    # Make sure we're not trying to group by all levels (need at least one data level)
-    if len(group_levels) >= df.index.nlevels:
-        group_levels = group_levels[:-1]
+    group_levels = resolve_group_levels(group_levels, df.index.nlevels)
 
     # Add marker column
     result_df = df.copy()
@@ -100,6 +93,34 @@ def add_group_headers(
     result_df = result_df.drop(columns=['__group_header__'])
 
     return result_df, marker_column
+
+
+def resolve_group_levels(group_levels: int | list[int], nlevels: int) -> list[int]:
+    """
+    The index levels that become group headers, sorted.
+
+    Parameters
+    ----------
+    group_levels : int | list[int]
+        Level(s) to group by.
+    nlevels : int
+        Number of index levels.
+
+    Returns
+    -------
+    list[int]
+        Sorted levels, without the last one when all levels are given
+        (at least one level stays in the index).
+    """
+    group_levels = [group_levels] if isinstance(group_levels, int) else group_levels
+
+    # Sort levels to process hierarchically
+    group_levels = sorted(group_levels)
+
+    # Make sure we're not trying to group by all levels (need at least one data level)
+    if len(group_levels) >= nlevels:
+        group_levels = group_levels[:-1]
+    return group_levels
 
 
 def _stack_group(group: pd.DataFrame) -> pd.DataFrame:
@@ -177,6 +198,7 @@ class GroupedExcelTableWriter(ExcelTableWriter):
         number_formats: dict | None = None,
         border_specs: Any | None = None,
         group_levels: int | list[int] = 0,
+        index_number_formats: list[str | None] | dict[int, str | None] | None = None,
     ):
         """
         Initialize the grouped Excel writer.
@@ -199,12 +221,26 @@ class GroupedExcelTableWriter(ExcelTableWriter):
             Border specifications
         group_levels : int or list[int], default [0]
             Index levels to group by
+        index_number_formats : list or dict, optional
+            Excel number format per level of ``df``'s index (see
+            ``ExcelTableWriter``). Formats of the grouped levels are not
+            applied: their values become group headers.
         """
         # Store original DataFrame
         self.original_df = df
 
         # Add group headers to DataFrame
         grouped_df, self.marker_column = add_group_headers(df, group_levels)
+
+        # formats of the levels that stay in the index, in order
+        grouped = resolve_group_levels(group_levels, df.index.nlevels)
+        remaining_formats = [
+            number_format
+            for level, number_format in enumerate(
+                level_formats(index_number_formats, df.index.nlevels)
+            )
+            if level not in grouped
+        ]
 
         # Initialize parent class with transformed DataFrame
         super().__init__(
@@ -215,6 +251,7 @@ class GroupedExcelTableWriter(ExcelTableWriter):
             default_number_format = default_number_format,
             number_formats        = number_formats,
             border_specs          = border_specs,
+            index_number_formats  = remaining_formats,
         )
 
     def write_index_values(self) -> None:
@@ -245,7 +282,8 @@ class GroupedExcelTableWriter(ExcelTableWriter):
             self._write_cell(
                 position=position,
                 value=value,
-                style=style
+                style=style,
+                number_format=None if is_header else self.index_formats[level],
             )
 
     def write_all(self) -> None:

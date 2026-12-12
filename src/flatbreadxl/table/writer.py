@@ -61,6 +61,7 @@ class ExcelTableWriter:
         default_number_format: str | None = None,
         number_formats: dict | None = None,
         border_specs: Any | None = None,
+        index_number_formats: list[str | None] | dict[int, str | None] | None = None,
     ):
         """
         Initialize the Excel writer with DataFrame and layout information.
@@ -81,6 +82,10 @@ class ExcelTableWriter:
             Specific number formats for rows/columns
         border_specs : dict or list or str, optional
             Labels where borders should be drawn
+        index_number_formats : list or dict, optional
+            Excel number format per index level: a list with one entry
+            (or None) per level, or a dict of level positions to formats.
+            Applied to numeric index values.
         """
         self.df = df
         self.worksheet = worksheet
@@ -100,6 +105,7 @@ class ExcelTableWriter:
         # Store formatting and border configs for later processing
         self.number_formats = number_formats or {}
         self.border_specs = border_specs
+        self.index_formats = level_formats(index_number_formats, df.index.nlevels)
 
         # Initialize format specs (will be processed in a separate method)
         self.row_formats: list[str | None] = [None] * self.layout.index.height
@@ -359,7 +365,8 @@ class ExcelTableWriter:
             self._write_cell(
                 position=position,
                 value=value,
-                style=self.INDEX_STYLE
+                style=self.INDEX_STYLE,
+                number_format=self.index_formats[level],
             )
 
     def write_column_names(self) -> None:
@@ -389,3 +396,48 @@ class ExcelTableWriter:
                     value=name,
                     style=self.INDEX_NAMES_STYLE
                 )
+
+
+def level_formats(
+    formats: list[str | None] | dict[int, str | None] | None,
+    nlevels: int,
+) -> list[str | None]:
+    """
+    Normalize number formats per index level into a list, one per level.
+
+    Parameters
+    ----------
+    formats : list, dict or None
+        A list with one format (or None) per level, or a dict of level
+        positions to formats.
+    nlevels : int
+        Number of index levels.
+
+    Returns
+    -------
+    list[str | None]
+        Format (or None) per level, in level order.
+
+    Raises
+    ------
+    ValueError
+        If a list does not have one entry per level.
+    IndexError
+        If a dict key is not a level position.
+    """
+    if formats is None:
+        return [None] * nlevels
+    if isinstance(formats, list):
+        if len(formats) != nlevels:
+            raise ValueError(
+                f"Expected {nlevels} index number formats, got {len(formats)}"
+            )
+        return list(formats)
+    result: list[str | None] = [None] * nlevels
+    for position, number_format in formats.items():
+        if not 0 <= position < nlevels:
+            raise IndexError(
+                f"Index has {nlevels} level(s), got position {position}"
+            )
+        result[position] = number_format
+    return result
