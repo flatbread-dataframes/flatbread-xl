@@ -65,6 +65,7 @@ class ExcelTableWriter:
         number_formats: dict | None = None,
         border_specs: Any | None = None,
         index_number_formats: list[str | None] | dict[int, str | None] | None = None,
+        na_rep: str | None = None,
     ):
         """
         Initialize the Excel writer with DataFrame and layout information.
@@ -89,12 +90,16 @@ class ExcelTableWriter:
             Excel number format per index level: a list with one entry
             (or None) per level, or a dict of level positions to formats.
             Applied to numeric index values.
+        na_rep : str, optional
+            Value written for missing values; ``NA_REPRESENTATION`` (an
+            empty cell) if not given.
         """
         self.df = df
         self.worksheet = worksheet
         self.layout = TableLayout.from_df(df, x_offset, y_offset)
         self.min_border_level = min_border_level
         self.default_number_format = default_number_format
+        self.na_rep = self.NA_REPRESENTATION if na_rep is None else na_rep
 
         self.style_manager = StyleManager(default_styles={
             'index': self.INDEX_STYLE,
@@ -339,13 +344,15 @@ class ExcelTableWriter:
     def _handle_na_value(self, value) -> Any:
         """Convert NA/NaN values to a representation Excel can handle."""
         if pd.isna(value):
-            return self.NA_REPRESENTATION
+            return self.na_rep
         return value
 
     # Placeholder methods that will be implemented next
     def write_data(self) -> None:
         """Write the actual data values to the worksheet."""
         for i, j, position in self.layout.iter_data_positions():
+            if self._is_blank_row(i):
+                continue
             value = self.df.iloc[i, j]
 
             # Determine the number format to use
@@ -360,6 +367,10 @@ class ExcelTableWriter:
                 number_format = number_format,
                 date_format = self.column_date_formats[j],
             )
+
+    def _is_blank_row(self, i: int) -> bool:
+        """Whether the data cells of row ``i`` are left empty."""
+        return False
 
     def write_column_headers(self) -> None:
         """Write column headers with proper formatting."""

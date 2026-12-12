@@ -199,6 +199,7 @@ class GroupedExcelTableWriter(ExcelTableWriter):
         border_specs: Any | None = None,
         group_levels: int | list[int] = 0,
         index_number_formats: list[str | None] | dict[int, str | None] | None = None,
+        na_rep: str | None = None,
     ):
         """
         Initialize the grouped Excel writer.
@@ -225,6 +226,8 @@ class GroupedExcelTableWriter(ExcelTableWriter):
             Excel number format per level of ``df``'s index (see
             ``ExcelTableWriter``). Formats of the grouped levels are not
             applied: their values become group headers.
+        na_rep : str, optional
+            Value written for missing values (see ``ExcelTableWriter``).
         """
         # Store original DataFrame
         self.original_df = df
@@ -252,6 +255,7 @@ class GroupedExcelTableWriter(ExcelTableWriter):
             number_formats        = number_formats,
             border_specs          = border_specs,
             index_number_formats  = remaining_formats,
+            na_rep                = na_rep,
         )
 
     def write_index_values(self) -> None:
@@ -286,6 +290,10 @@ class GroupedExcelTableWriter(ExcelTableWriter):
                 number_format=None if is_header else self.index_formats[level],
                 date_format=None if is_header else self.index_date_formats[level],
             )
+
+    def _is_blank_row(self, i: int) -> bool:
+        """Group header rows hold no data: leave their cells empty, not na_rep."""
+        return bool(self.marker_column.iloc[i])
 
     def write_all(self) -> None:
         """Override to apply row heights after writing all data."""
