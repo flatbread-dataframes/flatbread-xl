@@ -284,6 +284,7 @@ class GroupedExcelTableWriter(ExcelTableWriter):
                 value=value,
                 style=style,
                 number_format=None if is_header else self.index_formats[level],
+                date_format=None if is_header else self.index_date_formats[level],
             )
 
     def write_all(self) -> None:

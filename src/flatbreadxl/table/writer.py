@@ -1,3 +1,4 @@
+import datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -50,6 +51,8 @@ class ExcelTableWriter:
 
     # Default value for NA/NaN values
     NA_REPRESENTATION = ""
+    # for columns and index levels whose datetimes are all at midnight
+    DATE_FORMAT = "yyyy-mm-dd"
 
     def __init__(
         self,
@@ -106,6 +109,19 @@ class ExcelTableWriter:
         self.number_formats = number_formats or {}
         self.border_specs = border_specs
         self.index_formats = level_formats(index_number_formats, df.index.nlevels)
+
+        # date formats: per column, per index level and per column level
+        self.column_date_formats = [
+            self._date_format(df.iloc[:, j]) for j in range(df.shape[1])
+        ]
+        self.index_date_formats = [
+            self._date_format(df.index.get_level_values(level))
+            for level in range(df.index.nlevels)
+        ]
+        self.column_level_date_formats = [
+            self._date_format(df.columns.get_level_values(level))
+            for level in range(df.columns.nlevels)
+        ]
 
         # Initialize format specs (will be processed in a separate method)
         self.row_formats: list[str | None] = [None] * self.layout.index.height
@@ -268,12 +284,17 @@ class ExcelTableWriter:
             self.column_borders
         )
 
+    def _date_format(self, values: pd.Series | pd.Index) -> str | None:
+        """``DATE_FORMAT`` if the values are dates (see ``is_date_only``), else None."""
+        return self.DATE_FORMAT if is_date_only(values) else None
+
     def _write_cell(
         self,
         position: CellPosition,
         value: Any,
         style: dict | None = None,
-        number_format: str | None = None
+        number_format: str | None = None,
+        date_format: str | None = None,
     ) -> Cell:
         """
         Write a value to a cell with proper formatting.
@@ -287,7 +308,10 @@ class ExcelTableWriter:
         style : dict, optional
             Style dictionary to apply
         number_format : str, optional
-            Excel number format string
+            Excel number format string, applied to numbers
+        date_format : str, optional
+            Excel number format string, applied to datetimes. Without it,
+            openpyxl's default for datetimes applies (date and time).
         """
         # Handle NA values
         value = self._handle_na_value(value)
@@ -307,6 +331,8 @@ class ExcelTableWriter:
         # Apply number format if it's a number and format is provided
         if number_format and isinstance(value, (int, float, np.number)):
             cell.number_format = number_format
+        elif date_format and isinstance(value, datetime.datetime):
+            cell.number_format = date_format
 
         return cell
 
@@ -331,7 +357,8 @@ class ExcelTableWriter:
             self._write_cell(
                 position = position,
                 value = value,
-                number_format = number_format
+                number_format = number_format,
+                date_format = self.column_date_formats[j],
             )
 
     def write_column_headers(self) -> None:
@@ -348,7 +375,8 @@ class ExcelTableWriter:
             self._write_cell(
                 position=position,
                 value=value,
-                style=self.COLUMN_STYLE
+                style=self.COLUMN_STYLE,
+                date_format=self.column_level_date_formats[level],
             )
 
     def write_index_values(self) -> None:
@@ -367,6 +395,7 @@ class ExcelTableWriter:
                 value=value,
                 style=self.INDEX_STYLE,
                 number_format=self.index_formats[level],
+                date_format=self.index_date_formats[level],
             )
 
     def write_column_names(self) -> None:
@@ -441,3 +470,33 @@ def level_formats(
             )
         result[position] = number_format
     return result
+
+
+def is_date_only(values: pd.Series | pd.Index) -> bool:
+    """
+    Check if values hold datetimes, all of them at midnight.
+
+    Missing values and values that are not datetimes are skipped, so an
+    index level with group headers or totals labels still counts.
+
+    Parameters
+    ----------
+    values : pd.Series | pd.Index
+        A column, or the values of an index or column level.
+
+    Returns
+    -------
+    bool
+        True if there is at least one datetime and none has a time.
+    """
+    if pd.api.types.is_datetime64_any_dtype(values.dtype):
+        dates = pd.DatetimeIndex(values.dropna())
+        return len(dates) > 0 and bool((dates == dates.normalize()).all())
+
+    found = False
+    for value in values:
+        if isinstance(value, datetime.datetime):
+            if value.time() != datetime.time():
+                return False
+            found = True
+    return found
