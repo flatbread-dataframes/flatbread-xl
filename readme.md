@@ -9,3 +9,12 @@ Features:
 - Pattern-based formatting
 - Grouped data with header rows
 - Element-based worksheet composition
+
+## Installation
+
+```bash
+pip install flatbread-xl
+```
+
+The package is imported as `flatbreadxl`. [flatbread](https://github.com/flatbread-dataframes/flatbread)
+uses it for `df.pita.export_excel`.

@@ -1,12 +1,14 @@
 [build-system]
-requires = ["setuptools>=42", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "flatbreadxl"
+name = "flatbread-xl"
 version = "0.2.0"
 description = "Python library for exporting pandas DataFrames to Excel with customizable layouts, styling, and formatting."
-license = { file = "license.md" }
+readme = "readme.md"
+license = "GPL-3.0-or-later"
+license-files = ["license.md"]
 authors = [
     { name = "L.C. Vriend", email = "vanboefer@gmail.com" }
 ]
@@ -15,15 +17,16 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
-    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Programming Language :: Python :: 3.13",
     "Operating System :: OS Independent",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 dependencies = [
-    "pandas",
-    "openpyxl",
+    "pandas>=2",
+    "openpyxl>=3.1",
 ]
 requires-python = ">=3.10"
 
 [project.urls]
-Homepage = "https://github.com/lcvriend/pandas-xl"
+Homepage = "https://github.com/flatbread-dataframes/flatbread-xl"
+Repository = "https://github.com/flatbread-dataframes/flatbread-xl"
